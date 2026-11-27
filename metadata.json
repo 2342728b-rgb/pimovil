@@ -1,0 +1,8 @@
+{
+  "name": "Pimovil",
+  "description": "Descubrimiento inteligente, rankings curados, comparador técnico de smartphones con dimensiones a escala y catálogo con especificaciones completas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
