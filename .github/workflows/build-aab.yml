@@ -44,32 +44,60 @@ jobs:
             exit 1
           fi
 
-      - name: Verificar configuración de firma
-        env:
+            - name: Verificar configuración de firma
+          env:
           STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -z "$STORE_PASSWORD" ]; then
-            echo "ERROR: Falta KEY_STORE_PASSWORD."
-            exit 1
-          fi
+          run: |
+          set -e
 
-          if [ -z "$KEY_PASSWORD" ]; then
-            echo "ERROR: Falta KEY_PASSWORD."
-            exit 1
-          fi
+          echo "Verificando que la keystore exista..."
+          test -s "$GITHUB_WORKSPACE/my-upload-key.jks"
 
+          echo "Verificando contraseña del almacén..."
           keytool -list \
             -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" \
             -storepass "$STORE_PASSWORD" \
             -alias upload
 
-      - name: Compilar AAB release firmado
-        env:
+          echo "Verificando contraseña de la clave privada..."
+          cat > /tmp/VerifyKey.java <<'EOF'
+          import java.io.FileInputStream;
+          import java.security.KeyStore;
+
+          public class VerifyKey {
+              public static void main(String[] args) throws Exception {
+                  String file = args[0];
+                  String alias = args[1];
+                  char[] storePassword = args[2].toCharArray();
+                  char[] keyPassword = args[3].toCharArray();
+
+                  KeyStore keyStore = KeyStore.getInstance("JKS");
+
+                  try (FileInputStream input = new FileInputStream(file)) {
+                      keyStore.load(input, storePassword);
+                  }
+
+                  keyStore.getKey(alias, keyPassword);
+                  System.out.println("Contraseña de clave privada correcta.");
+              }
+          }
+          EOF
+
+          javac /tmp/VerifyKey.java
+
+          java -cp /tmp VerifyKey \
+            "$GITHUB_WORKSPACE/my-upload-key.jks" \
+            "upload" \
+            "$STORE_PASSWORD" \
+            "$KEY_PASSWORD"
+
+            - name: Compilar AAB release firmado
+          env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
+          run: |
           gradle --no-daemon bundleRelease
 
       - name: Verificar AAB generado
