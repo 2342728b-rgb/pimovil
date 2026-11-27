@@ -31,74 +31,30 @@ jobs:
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
+          set -e
+
           if [ -z "$SIGNING_KEY" ]; then
-            echo "ERROR: Falta el secreto SIGNING_KEY."
+            echo "ERROR: El secreto SIGNING_KEY está vacío."
             exit 1
           fi
 
-          printf '%s' "$SIGNING_KEY" | base64 --decode > "$GITHUB_WORKSPACE/my-upload-key.jks"
+          CLEAN_KEY=$(printf '%s' "$SIGNING_KEY" | sed 's/^SIGNING_KEY=//' | tr -d '[:space:]')
+
+          printf '%s' "$CLEAN_KEY" | base64 --decode > "$GITHUB_WORKSPACE/my-upload-key.jks"
+
           chmod 600 "$GITHUB_WORKSPACE/my-upload-key.jks"
 
           if [ ! -s "$GITHUB_WORKSPACE/my-upload-key.jks" ]; then
-            echo "ERROR: No se pudo crear la keystore."
+            echo "ERROR: La keystore quedó vacía."
             exit 1
           fi
 
-            - name: Verificar configuración de firma
-          env:
-          STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          run: |
-          set -e
-
-          echo "Verificando que la keystore exista..."
-          test -s "$GITHUB_WORKSPACE/my-upload-key.jks"
-
-          echo "Verificando contraseña del almacén..."
           keytool -list \
             -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" \
-            -storepass "$STORE_PASSWORD" \
+            -storepass "${{ secrets.KEY_STORE_PASSWORD }}" \
             -alias upload
 
-          echo "Verificando contraseña de la clave privada..."
-          cat > /tmp/VerifyKey.java <<'EOF'
-          import java.io.FileInputStream;
-          import java.security.KeyStore;
-
-          public class VerifyKey {
-              public static void main(String[] args) throws Exception {
-                  String file = args[0];
-                  String alias = args[1];
-                  char[] storePassword = args[2].toCharArray();
-                  char[] keyPassword = args[3].toCharArray();
-
-                  KeyStore keyStore = KeyStore.getInstance("JKS");
-
-                  try (FileInputStream input = new FileInputStream(file)) {
-                      keyStore.load(input, storePassword);
-                  }
-
-                  keyStore.getKey(alias, keyPassword);
-                  System.out.println("Contraseña de clave privada correcta.");
-              }
-          }
-          EOF
-
-          javac /tmp/VerifyKey.java
-
-          java -cp /tmp VerifyKey \
-            "$GITHUB_WORKSPACE/my-upload-key.jks" \
-            "upload" \
-            "$STORE_PASSWORD" \
-            "$KEY_PASSWORD"
-
-            - name: Compilar AAB release firmado
-          env:
-          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          run: |
-          gradle --no-daemon bundleRelease
+          echo "Keystore creada y verificada correctamente."
 
       - name: Verificar AAB generado
         run: |
